@@ -4,6 +4,59 @@ let audioSignal = null;
 let localAudioStream = null;
 let localAudioTrack = null;
 let audioSession = 0;
+let noiseSuppressionEnabled = true;
+let microphoneMuted = true;
+const noiseSuppressionButton = document.getElementById('noiseSuppressionBtn');
+const microphoneMuteButton = document.getElementById('micMuteBtn');
+
+function updateNoiseSuppressionButton(enabled, connected) {
+  noiseSuppressionEnabled = enabled;
+  noiseSuppressionButton.disabled = !connected;
+  noiseSuppressionButton.classList.toggle('active', enabled);
+  noiseSuppressionButton.setAttribute('aria-pressed', String(enabled));
+  noiseSuppressionButton.innerText = `Suppression: ${enabled ? 'On' : 'Off'}`;
+}
+
+function updateMicrophoneMuteButton(muted, connected) {
+  microphoneMuted = muted;
+  if (localAudioTrack) localAudioTrack.enabled = !muted;
+  microphoneMuteButton.disabled = !connected;
+  microphoneMuteButton.classList.toggle('active', !muted);
+  microphoneMuteButton.setAttribute('aria-pressed', String(!muted));
+  microphoneMuteButton.innerText = `Mic: ${muted ? 'Muted' : 'Live'}`;
+  microphoneMuteButton.title = muted ? 'Unmute microphone' : 'Mute microphone';
+  microphoneMuteButton.setAttribute(
+    'aria-label',
+    muted
+      ? 'Microphone muted. Activate to unmute.'
+      : 'Microphone live. Activate to mute.',
+  );
+}
+
+noiseSuppressionButton.addEventListener('click', () => {
+  if (!audioSignal || audioSignal.readyState !== WebSocket.OPEN) return;
+
+  noiseSuppressionButton.disabled = true;
+  try {
+    audioSignal.send(
+      JSON.stringify({
+        type: 'audio_settings',
+        noise_suppression_enabled: !noiseSuppressionEnabled,
+      }),
+    );
+  } catch (error) {
+    console.error('Could not update noise suppression:', error);
+    updateNoiseSuppressionButton(
+      noiseSuppressionEnabled,
+      audioSignal.readyState === WebSocket.OPEN,
+    );
+  }
+});
+
+microphoneMuteButton.addEventListener('click', () => {
+  if (!localAudioTrack || microphoneMuteButton.disabled) return;
+  updateMicrophoneMuteButton(!microphoneMuted, true);
+});
 
 const waitForIceGathering = (peer) => {
   if (peer.iceGatheringState === 'complete') return Promise.resolve();
@@ -47,9 +100,15 @@ const connectAudioPeer = async (peer, session) => {
   await waitForIceGathering(peer);
 
   return new Promise((resolve, reject) => {
+    let answered = false;
     socket.onmessage = async (event) => {
       const message = JSON.parse(event.data);
       if (message.type === 'error') {
+        if (answered) {
+          console.error('Audio settings error:', message.message);
+          updateNoiseSuppressionButton(noiseSuppressionEnabled, true);
+          return;
+        }
         reject(new Error(message.message));
         return;
       }
@@ -59,14 +118,35 @@ const connectAudioPeer = async (peer, session) => {
             type: 'answer',
             sdp: message.sdp,
           });
+          if (typeof message.noise_suppression_enabled !== 'boolean') {
+            throw new Error('Audio response omitted noise suppression state.');
+          }
+          answered = true;
+          updateNoiseSuppressionButton(
+            message.noise_suppression_enabled,
+            true,
+          );
           resolve();
         } catch (error) {
           reject(error);
         }
+        return;
+      }
+      if (
+        message.type === 'audio_settings' &&
+        typeof message.noise_suppression_enabled === 'boolean'
+      ) {
+        updateNoiseSuppressionButton(message.noise_suppression_enabled, true);
       }
     };
-    socket.onerror = () => reject(new Error('Audio signaling failed.'));
-    socket.onclose = () => reject(new Error('Audio signaling disconnected.'));
+    socket.onerror = () => {
+      updateNoiseSuppressionButton(noiseSuppressionEnabled, false);
+      if (!answered) reject(new Error('Audio signaling failed.'));
+    };
+    socket.onclose = () => {
+      updateNoiseSuppressionButton(noiseSuppressionEnabled, false);
+      if (!answered) reject(new Error('Audio signaling disconnected.'));
+    };
     socket.send(
       JSON.stringify({
         type: 'offer',
@@ -80,7 +160,6 @@ async function startWebRTC() {
   const videoElement = document.getElementById('background-video');
   const audioElement = document.getElementById('audioElement');
   const statusDiv = document.getElementById('status');
-  const talkButton = document.getElementById('talkBtn');
   const session = ++audioSession;
 
   const mediaPromise =
@@ -151,7 +230,7 @@ async function startWebRTC() {
     }
 
     localAudioTrack = localAudioStream.getAudioTracks()[0];
-    localAudioTrack.enabled = false;
+    updateMicrophoneMuteButton(true, false);
     pcAudio = new RTCPeerConnection();
     pcAudio.addTrack(localAudioTrack, localAudioStream);
     pcAudio.ontrack = (event) => {
@@ -165,42 +244,20 @@ async function startWebRTC() {
     statusDiv.innerText = 'Status: Connecting Audio...';
     await connectAudioPeer(pcAudio, session);
     if (session === audioSession) {
-      talkButton.disabled = false;
+      updateMicrophoneMuteButton(true, true);
       statusDiv.innerText = 'Status: Connected';
     }
   } catch (error) {
     console.error('Audio streaming error:', error);
-    talkButton.disabled = true;
+    updateMicrophoneMuteButton(true, false);
     statusDiv.innerText = `Status: Audio unavailable (${error.message})`;
   }
 }
 
-function setPushToTalk(enabled) {
-  if (!localAudioTrack) return;
-  localAudioTrack.enabled = enabled;
-  const button = document.getElementById('talkBtn');
-  button.classList.toggle('active', enabled);
-  button.setAttribute('aria-pressed', String(enabled));
-  button.innerText = enabled ? 'Transmitting' : 'Hold to Talk';
-}
-
-const talkButton = document.getElementById('talkBtn');
-talkButton.addEventListener('pointerdown', (event) => {
-  event.preventDefault();
-  if (!talkButton.disabled) {
-    talkButton.setPointerCapture(event.pointerId);
-    setPushToTalk(true);
-  }
-});
-talkButton.addEventListener('pointerup', () => setPushToTalk(false));
-talkButton.addEventListener('pointercancel', () => setPushToTalk(false));
-talkButton.addEventListener('lostpointercapture', () => setPushToTalk(false));
-window.addEventListener('blur', () => setPushToTalk(false));
-
 function stopWebRTC() {
   audioSession += 1;
-  setPushToTalk(false);
-  document.getElementById('talkBtn').disabled = true;
+  updateMicrophoneMuteButton(true, false);
+  updateNoiseSuppressionButton(noiseSuppressionEnabled, false);
 
   if (audioSignal) {
     audioSignal.onclose = null;

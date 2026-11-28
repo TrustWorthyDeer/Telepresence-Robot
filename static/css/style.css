@@ -154,6 +154,10 @@ html {
 /* Stop Button */
 .center-zone {
     margin-bottom: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
 }
 
 /* Header Buttons */
@@ -220,7 +224,7 @@ html {
     margin-top: 12px;
 }
 
-#talkBtn {
+#micMuteBtn {
     display: flex;
     flex: 0 0 96px;
     align-items: center;
@@ -245,17 +249,17 @@ html {
     cursor: pointer;
 }
 
-#talkBtn:disabled {
+#micMuteBtn:disabled {
     opacity: 0.55;
     cursor: not-allowed;
 }
 
-#talkBtn.active {
+#micMuteBtn.active {
     background: #dc2626;
     font-size: 0.68rem;
 }
 
-#talkBtn:active:not(:disabled) {
+#micMuteBtn:active:not(:disabled) {
     transform: scale(0.96);
 }
 

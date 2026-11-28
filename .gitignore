@@ -26,6 +26,9 @@ Thumbs.db
 # --- Logs & Runtime ---
 *.log
 mediamtx.log
+
+# --- Local TLS certificate material ---
+*.csr
 *.key
 *.crt
 *.pem

@@ -57,9 +57,26 @@
         </div>
       </div>
 
-      <!-- Center: Push-to-talk -->
+      <!-- Center: Microphone and noise suppression -->
       <div class="center-zone">
-        <button id="talkBtn" class="btn-talk" disabled>Hold to Talk</button>
+        <button
+          id="micMuteBtn"
+          class="btn-talk"
+          type="button"
+          title="Unmute microphone"
+          aria-label="Microphone muted. Activate to unmute."
+          aria-pressed="false"
+          disabled
+        >Mic: Muted</button>
+        <button
+          id="noiseSuppressionBtn"
+          class="btn-icon"
+          type="button"
+          title="Toggle Raspberry Pi microphone noise suppression"
+          aria-label="Toggle microphone noise suppression"
+          aria-pressed="true"
+          disabled
+        >Suppression: On</button>
       </div>
 
       <!-- Right Thumb: Steering -->
@@ -76,7 +93,7 @@
 
   </div>
 
-  <script src="/static/js/webrtc.js?v=4"></script>
+  <script src="/static/js/webrtc.js?v=6"></script>
   <script src="/static/js/script.js?v=2"></script>
   <script src="/static/js/websocket.js?v=5"></script>
 </body>

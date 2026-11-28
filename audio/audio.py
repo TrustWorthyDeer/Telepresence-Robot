@@ -20,6 +20,7 @@ from config import (
     AUDIO_MIC_GAIN,
     AUDIO_NOISE_MIX,
     AUDIO_NOISE_MODEL_PATH,
+    AUDIO_NOISE_SUPPRESSION_ENABLED,
     AUDIO_S32_MAX,
     AUDIO_S32_MIN,
     AUDIO_SAMPLE_RATE,
@@ -95,7 +96,12 @@ class _MicrophoneNoiseSuppressor:
 class PiMicTrack(MediaStreamTrack):
     kind = "audio"
 
-    def __init__(self, stream: Any, executor: Executor | None = None):
+    def __init__(
+        self,
+        stream: Any,
+        executor: Executor | None = None,
+        noise_suppression_enabled: bool = AUDIO_NOISE_SUPPRESSION_ENABLED,
+    ):
         super().__init__()
         self.stream = stream
         self.executor = executor
@@ -104,9 +110,23 @@ class PiMicTrack(MediaStreamTrack):
             layout="mono",
             rate=AUDIO_SAMPLE_RATE,
         )
+        # Keep the filter graph alive so bypass toggles don't reset its timestamps.
         self.noise_suppressor = _MicrophoneNoiseSuppressor()
+        self._noise_suppression_enabled = noise_suppression_enabled
         self.frames: deque[AudioFrame] = deque()
         self.pts = 0
+
+    @property
+    def noise_suppression_enabled(self) -> bool:
+        return self._noise_suppression_enabled
+
+    def set_noise_suppression_enabled(self, enabled: bool) -> None:
+        if not isinstance(enabled, bool):
+            raise TypeError("Noise suppression setting must be a boolean.")
+        if enabled == self.noise_suppression_enabled:
+            return
+        self._noise_suppression_enabled = enabled
+        self.frames.clear()
 
     async def recv(self) -> AudioFrame:
         while not self.frames:
@@ -121,10 +141,24 @@ class PiMicTrack(MediaStreamTrack):
             self.pts += AUDIO_SAMPLES_PER_FRAME
             for frame in self.resampler.resample(input_frame):
                 self.noise_suppressor.push(frame)
-            while self.noise_suppressor.frames.samples >= AUDIO_SAMPLES_PER_FRAME:
-                self.frames.append(
-                    self.noise_suppressor.frames.read(AUDIO_SAMPLES_PER_FRAME)
-                )
+                while (
+                    self.noise_suppressor.frames.samples
+                    >= AUDIO_SAMPLES_PER_FRAME
+                ):
+                    filtered_frame = self.noise_suppressor.frames.read(
+                        AUDIO_SAMPLES_PER_FRAME
+                    )
+                    if self.noise_suppression_enabled:
+                        self.frames.append(filtered_frame)
+
+                if self.noise_suppression_enabled:
+                    continue
+                while self.noise_suppressor.frames.samples:
+                    self.noise_suppressor.frames.read(
+                        self.noise_suppressor.frames.samples,
+                        partial=True,
+                    )
+                self.frames.append(frame)
 
         return self.frames.popleft()
 

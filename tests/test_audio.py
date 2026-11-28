@@ -1,10 +1,13 @@
 import asyncio
 import array
+import json
 import unittest
 from fractions import Fraction
-from unittest.mock import AsyncMock, Mock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 
 import numpy as np
+from aiohttp import web
 from av import AudioFrame
 from aiortc.mediastreams import MediaStreamError
 
@@ -21,6 +24,7 @@ from audio.audio import (
     PiSpeakerSink,
     _microphone_frame,
 )
+from web.webrtc import websocket_handler
 
 
 class AudioBridgeTests(unittest.IsolatedAsyncioTestCase):
@@ -62,6 +66,141 @@ class AudioBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(frame.sample_rate, AUDIO_SAMPLE_RATE)
         self.assertEqual(frame.samples, AUDIO_SAMPLES_PER_FRAME)
         stream.read.assert_called_once_with(AUDIO_SAMPLES_PER_FRAME, False)
+
+    async def test_microphone_noise_suppression_can_be_toggled(self):
+        stream = Mock()
+        stream.read.return_value = bytes(AUDIO_SAMPLES_PER_FRAME * 2 * 4)
+        with patch("audio.audio._MicrophoneNoiseSuppressor") as suppressor_factory:
+            track = PiMicTrack(stream)
+            self.addCleanup(track.stop)
+            self.assertTrue(track.noise_suppression_enabled)
+            suppressor = suppressor_factory.return_value
+            suppressor.frames.samples = 0
+
+            track.set_noise_suppression_enabled(False)
+            self.assertFalse(track.noise_suppression_enabled)
+            frame = await track.recv()
+            self.assertEqual(frame.samples, AUDIO_SAMPLES_PER_FRAME)
+            suppressor.push.assert_called_once()
+
+            track.set_noise_suppression_enabled(True)
+            self.assertTrue(track.noise_suppression_enabled)
+            self.assertEqual(suppressor_factory.call_count, 1)
+
+    async def test_microphone_noise_suppression_can_be_reenabled_midstream(self):
+        class ToneStream:
+            def __init__(self):
+                self.sample_index = 0
+
+            def read(self, frame_count, exception_on_overflow):
+                sample_indices = (
+                    np.arange(frame_count) + self.sample_index
+                )
+                self.sample_index += frame_count
+                tone = (
+                    500_000_000
+                    * np.sin(
+                        2 * np.pi * 440 * sample_indices / AUDIO_SAMPLE_RATE
+                    )
+                ).astype(np.int32)
+                samples = np.zeros((frame_count, 2), dtype=np.int32)
+                samples[:, 0] = tone
+                return samples.tobytes()
+
+            def stop_stream(self):
+                pass
+
+            def close(self):
+                pass
+
+        track = PiMicTrack(ToneStream())
+        self.addCleanup(track.stop)
+
+        for enabled in (True, False, True, False, True):
+            track.set_noise_suppression_enabled(enabled)
+            frames = [await track.recv() for _ in range(10)]
+            self.assertTrue(
+                all(frame.samples == AUDIO_SAMPLES_PER_FRAME for frame in frames)
+            )
+            if not enabled:
+                self.assertGreater(
+                    max(
+                        np.max(np.abs(frame.to_ndarray()[0]))
+                        for frame in frames
+                    ),
+                    0,
+                )
+
+    async def test_audio_websocket_updates_live_noise_suppression(self):
+        class FakeWebSocket:
+            def __init__(self):
+                self.responses = []
+
+            async def prepare(self, request):
+                pass
+
+            def __aiter__(self):
+                async def messages():
+                    for payload in (
+                        {"type": "offer", "sdp": "offer"},
+                        {
+                            "type": "audio_settings",
+                            "noise_suppression_enabled": False,
+                        },
+                    ):
+                        yield SimpleNamespace(
+                            type=web.WSMsgType.TEXT,
+                            data=json.dumps(payload),
+                        )
+
+                return messages()
+
+            async def send_json(self, payload):
+                self.responses.append(payload)
+
+        websocket = FakeWebSocket()
+        mic_track = Mock(noise_suppression_enabled=True)
+
+        def set_noise_suppression(enabled):
+            mic_track.noise_suppression_enabled = enabled
+
+        mic_track.set_noise_suppression_enabled.side_effect = set_noise_suppression
+        speaker_sink = Mock()
+        speaker_sink.stop = AsyncMock()
+        peer = Mock()
+        peer.on.side_effect = lambda event: lambda handler: handler
+        peer.createAnswer = AsyncMock(return_value=SimpleNamespace(sdp="answer"))
+        peer.setRemoteDescription = AsyncMock()
+        peer.setLocalDescription = AsyncMock()
+        peer.localDescription = SimpleNamespace(sdp="answer")
+        peer.close = AsyncMock()
+        audio_bridge = Mock()
+        audio_bridge.create_mic_track.return_value = mic_track
+        audio_bridge.create_speaker_sink.return_value = speaker_sink
+        app = {"audio_websockets": set(), "audio_bridge": audio_bridge}
+
+        with (
+            patch("web.webrtc.web.WebSocketResponse", return_value=websocket),
+            patch("web.webrtc.RTCPeerConnection", return_value=peer),
+            patch(
+                "web.webrtc.RTCSessionDescription",
+                return_value=SimpleNamespace(),
+            ),
+        ):
+            await websocket_handler(SimpleNamespace(app=app))
+
+        mic_track.set_noise_suppression_enabled.assert_called_once_with(False)
+        self.assertEqual(websocket.responses[0]["noise_suppression_enabled"], True)
+        self.assertEqual(
+            websocket.responses[1],
+            {
+                "type": "audio_settings",
+                "noise_suppression_enabled": False,
+            },
+        )
+        self.assertNotIn(websocket, app["audio_websockets"])
+        speaker_sink.stop.assert_awaited_once()
+        peer.close.assert_awaited_once()
 
     def test_microphone_noise_suppressor_reduces_steady_tone(self):
         suppressor = _MicrophoneNoiseSuppressor()

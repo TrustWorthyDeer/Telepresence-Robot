@@ -23,6 +23,33 @@ async def websocket_handler(request):
                 continue
 
             data = json.loads(message.data)
+            if data.get("type") == "audio_settings":
+                if mic_track is None:
+                    await ws.send_json(
+                        {
+                            "type": "error",
+                            "message": "Audio settings require an active audio session.",
+                        }
+                    )
+                    continue
+                enabled = data.get("noise_suppression_enabled")
+                if not isinstance(enabled, bool):
+                    await ws.send_json(
+                        {
+                            "type": "error",
+                            "message": "Noise suppression setting must be a boolean.",
+                        }
+                    )
+                    continue
+                mic_track.set_noise_suppression_enabled(enabled)
+                await ws.send_json(
+                    {
+                        "type": "audio_settings",
+                        "noise_suppression_enabled": mic_track.noise_suppression_enabled,
+                    }
+                )
+                continue
+
             if data.get("type") != "offer" or peer is not None:
                 await ws.send_json(
                     {"type": "error", "message": "Expected one WebRTC offer."}
@@ -60,6 +87,7 @@ async def websocket_handler(request):
                     {
                         "type": "answer",
                         "sdp": peer.localDescription.sdp,
+                        "noise_suppression_enabled": mic_track.noise_suppression_enabled,
                     }
                 )
             except Exception as exc:

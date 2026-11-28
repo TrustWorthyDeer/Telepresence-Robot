@@ -132,6 +132,7 @@
 │   ├── motors.py           # Direct GPIO PWM motor driver control (ZK-5AD)
 │   ├── state.py            # Robot state management
 │   └── watchdog.py         # Safety watchdog and heartbeat monitor
+├── start.sh                  # Starts the HTTPS server using the saved TLS files
 ├── static/
 │   ├── css/
 │   │   └── style.css       # Responsive touch layout &amp; viewport CSS
@@ -229,7 +230,7 @@
 <p>Adafruit's INMP441-compatible I²S microphone guide calls for one reboot after enabling its overlay. Its MAX98357A manual setup also calls for one reboot. The second reboot mentioned in Adafruit's older installer instructions is only for desktop volume-control detection after testing; it is not required for this headless robot setup.</p>
 <p>After reboot, confirm the sound card appears in both <code>aplay -l</code> and <code>arecord -l</code>. Use the card number shown there in <code>speaker-test -D plughw:&lt;card&gt;,0 -c 2 -r 48000</code> to test speaker output, and <code>arecord -D plughw:&lt;card&gt;,0 -c 2 -r 48000 -f S32_LE -d 5 /tmp/i2s-mic-test.wav</code> to test the microphone.</p>
 <p>The wiring is: MAX98357A DIN=GPIO21, INMP441 SD=GPIO20, and shared BCLK=GPIO18 / LRC or WS=GPIO19. Keep the microphone powered from 3.3V and the amplifier from 5V. A single mono INMP441 occupies one channel of the stereo I²S capture stream.</p>
-<p>The Pi's outgoing microphone track selects the INMP441's left channel (L/R is grounded), applies 2x digital gain with clipping protection, and uses FFmpeg's native RNNoise filter through PyAV. Its included speech model is trained for voice with background sounds such as fans, air conditioning, and computers. This avoids a separate Python DSP dependency. Strong noise suppression can also affect quiet speech; tune <code>AUDIO_NOISE_MIX</code> in <code>config.py</code> if needed. Digital gain raises noise too, and processing cannot replace microphone placement or vibration isolation.</p>
+<p>The Pi's outgoing microphone track selects the INMP441's left channel (L/R is grounded) and applies 2x digital gain with clipping protection. The in-session <strong>Mic: Muted/Live</strong> button toggles browser microphone transmission; the mic starts muted. Use <strong>Suppression: On/Off</strong> to toggle the FFmpeg RNNoise filter on the Pi; suppression starts enabled. Its included speech model is trained for voice with background sounds such as fans, air conditioning, and computers. Strong suppression can affect quiet or distant speech. Digital gain raises noise too, and processing cannot replace microphone placement or vibration isolation. The browser's microphone processing settings apply to the browser-to-Pi audio direction, not this Pi microphone stream.</p>
 
 <hr />
 
@@ -268,24 +269,22 @@ mkcert -cert-file "$HOME/telepresence.pem" \
   -key-file "$HOME/telepresence-key.pem" \
   "$PI_LOCAL_HOST" "$PI_TAILSCALE_IP"</code></pre>
 <p>If you prefer the Tailscale MagicDNS name instead of its IP, include the Pi's full MagicDNS hostname as another name in the <code>mkcert</code> command. If the LAN name is not <code>&lt;hostname&gt;.local</code>, replace <code>PI_LOCAL_HOST</code> with the actual name you use.</p>
-<p>Start the app with both TLS variables set in the same terminal, from the project directory:</p>
-<pre><code>export TELEPRESENCE_TLS_CERT="$HOME/telepresence.pem"
-export TELEPRESENCE_TLS_KEY="$HOME/telepresence-key.pem"
-python app.py</code></pre>
+<p>Start the app from the project directory with <code>./start.sh</code>. The script sets the TLS paths to <code>$HOME/telepresence.pem</code> and <code>$HOME/telepresence-key.pem</code>, then runs the app using <code>.venv/bin/python</code> if available (otherwise <code>python3</code> from your PATH). If needed, make the script executable once with <code>chmod +x start.sh</code>.</p>
 <p>Use <code>https://&lt;pi-local-hostname&gt;.local:8080</code> on the LAN or <code>https://&lt;pi-tailscale-ip&gt;:8080</code> over Tailscale. The Tailscale IP is included as an IP subject alternative name, so it must match the address in the URL. Tailscale encrypts the network connection but does not automatically make a browser trust the HTTPS certificate. <code>mkcert -install</code> trusts its certificate authority on the Pi only; install/trust the public <code>rootCA.pem</code> from <code>mkcert -CAROOT</code> on each phone or computer that will open the page. On iPhone/iPad, install the CA profile and enable full trust under <strong>Settings → General → About → Certificate Trust Settings</strong>; Chrome on iOS uses the iOS trust store. Never copy or share <code>rootCA-key.pem</code>. Keep the generated certificate and private key on the Pi and do not commit them. If TLS variables are unset, the app serves HTTP; opening that listener with <code>https://</code> causes an SSL protocol error. HTTPS MediaMTX signaling uses port <code>8889</code>; WebRTC media uses its configured ICE/UDP port.</p>
 
 <hr />
 
 <h3>5. Execution</h3>
-<p>Run the main application script:</p>
-<pre><code>python app.py</code></pre>
+<p>Start the robot server from the project directory:</p>
+<pre><code>./start.sh</code></pre>
+<p>To stop it cleanly, press <kbd>Ctrl</kbd>+<kbd>C</kbd> in that terminal. The app will shut down its background MediaMTX process as well.</p>
 
 <blockquote>
   <p><strong>Note:</strong> Executing <code>app.py</code> automatically initializes and manages the background MediaMTX instance, starts the WebSockets control pipeline, and serves the browser UI.</p>
 </blockquote>
 
-<p>Once running, access the controller from a trusted browser using the HTTPS URL above. Connect, allow microphone access, and hold <strong>Hold to Talk</strong> to transmit to the robot. Audio from the Pi microphone plays in the browser.</p>
-<p>Motor PWM is generated in software by gpiozero's <code>LGPIOFactory</code> (lgpio's software PWM), not by the Pi's hardware PWM channels. If reconnecting the motor driver, wire its four inputs to BCM GPIO 5, 6, 16, and 26 (physical header pins 29, 31, 36, and 37). GPIO 12/13 share the PWM channels associated with I²S clock pins 18/19, so those pins and I²S GPIOs 18-21 are intentionally rejected. Motor control remains disabled in <code>config.py</code> until the driver is rewired and tested safely.</p>
+<p>Once running, access the controller from a trusted browser using the HTTPS URL above. Connect and allow microphone access. Click <strong>Mic: Muted</strong> to start transmitting to the robot and click again to mute. Audio from the Pi microphone plays in the browser.</p>
+<p>Motor PWM is generated in software by gpiozero's <code>LGPIOFactory</code> (lgpio's software PWM), not by the Pi's hardware PWM channels. The four motor inputs are configured for BCM GPIO 5, 6, 22, and 26 (physical header pins 29, 31, 15, and 37); GPIO22 is used because the audio overlay claims GPIO16. GPIO 12/13 share the PWM channels associated with I²S clock pins 18/19, so those pins and I²S GPIOs 18-21 are intentionally rejected. Motor control is enabled in <code>config.py</code>; keep the wheels raised when starting and testing the robot.</p>
 <p>If MediaMTX reports that the camera is busy, stop any other camera application or MediaMTX instance. The app now starts its managed MediaMTX process in its own process group and stops that group on shutdown so its camera helper is not left running.</p>
 
 <hr />
