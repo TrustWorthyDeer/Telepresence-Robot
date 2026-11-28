@@ -160,12 +160,13 @@ html {
     background: #ff3344;
     color: #fff;
     border: none;
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
+    min-width: 64px;
+    min-height: 36px;
+    padding: 8px 12px;
+    border-radius: 8px;
     font-weight: 900;
     font-size: 0.8rem;
-    box-shadow: 0 0 15px rgba(255, 51, 68, 0.5);
+    box-shadow: 0 0 12px rgba(255, 51, 68, 0.4);
     cursor: pointer;
 }
 
@@ -224,6 +225,37 @@ html {
     padding: 12px;
     font-size: 0.9rem;
     margin-top: 12px;
+}
+
+#talkBtn {
+    width: 88px;
+    height: 88px;
+    padding: 10px;
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    border-radius: 50%;
+    background: #2563eb;
+    color: #fff;
+    font-weight: 800;
+    font-size: 0.8rem;
+    line-height: 1.15;
+    box-shadow: 0 0 16px rgba(37, 99, 235, 0.55);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer;
+}
+
+#talkBtn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+#talkBtn.active {
+    background: #dc2626;
+}
+
+#talkBtn:active:not(:disabled) {
+    transform: scale(0.96);
 }
 
 .hidden {
@@ -288,9 +320,8 @@ html {
         height: 44px;
     }
 
-    .btn-stop {
-        width: 60px;
-        height: 60px;
-        font-size: 0.85rem;
+    #talkBtn {
+        width: 92px;
+        height: 92px;
     }
 }

@@ -1,18 +1,57 @@
-import time
 from gpiozero import PWMOutputDevice
 
 
+PWM_FREQUENCY = 1000
+AUDIO_PWM_CONFLICT_PINS = frozenset({12, 13, 18, 19, 20, 21})
+
+
+def _create_software_pwm_factory():
+    try:
+        from gpiozero.pins.lgpio import LGPIOFactory
+    except ImportError as exc:
+        raise RuntimeError(
+            "lgpio is required for software PWM; install python3-lgpio."
+        ) from exc
+    return LGPIOFactory()
+
+
 class DirectPiMotorDriver:
-    def __init__(self, in1=18, in2=19, in3=12, in4=13, min_pwm=70, max_pwm=255):
-        # Initialize PWM outputs at 1kHz
-        self.left_in1 = PWMOutputDevice(in1, frequency=1000)
-        self.left_in2 = PWMOutputDevice(in2, frequency=1000)
-        self.right_in3 = PWMOutputDevice(in3, frequency=1000)
-        self.right_in4 = PWMOutputDevice(in4, frequency=1000)
+    def __init__(self, in1=5, in2=6, in3=16, in4=26, min_pwm=70, max_pwm=255):
+        pins = (in1, in2, in3, in4)
+        if len(set(pins)) != len(pins):
+            raise ValueError("Each motor input must use a distinct GPIO pin.")
+        conflicts = set(pins) & AUDIO_PWM_CONFLICT_PINS
+        if conflicts:
+            raise ValueError(
+                f"Motor GPIO pins conflict with I2S or its hardware PWM channels: "
+                f"{sorted(conflicts)}"
+            )
+
+        self.pin_factory = _create_software_pwm_factory()
+        self.devices = []
+        try:
+            self.left_in1 = self._create_pwm_device(in1)
+            self.left_in2 = self._create_pwm_device(in2)
+            self.right_in3 = self._create_pwm_device(in3)
+            self.right_in4 = self._create_pwm_device(in4)
+        except Exception:
+            for device in reversed(self.devices):
+                device.close()
+            self.pin_factory.close()
+            raise
 
         # Minimum PWM required to overcome motor/chassis static friction
         self.min_pwm = min_pwm
         self.max_pwm = max_pwm
+
+    def _create_pwm_device(self, pin):
+        device = PWMOutputDevice(
+            pin,
+            frequency=PWM_FREQUENCY,
+            pin_factory=self.pin_factory,
+        )
+        self.devices.append(device)
+        return device
 
     def set_motors(self, throttle: float, steering: float):
         
@@ -61,7 +100,6 @@ class DirectPiMotorDriver:
 
     def close(self):
         self.stop()
-        self.left_in1.close()
-        self.left_in2.close()
-        self.right_in3.close()
-        self.right_in4.close()
+        for device in self.devices:
+            device.close()
+        self.pin_factory.close()

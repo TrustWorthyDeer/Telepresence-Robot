@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Telepresence Robot</title>
-  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="/static/css/style.css?v=2">
 </head>
 
 <body>
@@ -32,6 +32,7 @@
       <div class="bar-right">
         <button id="lightsBtn" class="btn-icon">Headlights</button>
         <button id="floodBtn" class="btn-icon">Flood</button>
+        <button id="stopBtn" class="btn-stop">STOP</button>
         <button id="disconnectBtn" class="btn-danger hidden">Disconnect</button>
       </div>
     </header>
@@ -56,9 +57,9 @@
         </div>
       </div>
 
-      <!-- Center: STOP Button -->
+      <!-- Center: Push-to-talk -->
       <div class="center-zone">
-        <button id="stopBtn" class="btn-stop">STOP</button>
+        <button id="talkBtn" class="btn-talk" disabled>Hold to Talk</button>
       </div>
 
       <!-- Right Thumb: Steering -->
@@ -75,9 +76,9 @@
 
   </div>
 
-  <script src="/static/js/webrtc.js"></script>
+  <script src="/static/js/webrtc.js?v=2"></script>
   <script src="/static/js/script.js?v=2"></script>
-  <script src="/static/js/websocket.js?v=3"></script>
+  <script src="/static/js/websocket.js?v=4"></script>
 </body>
 
 </html>

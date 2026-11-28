@@ -26,3 +26,6 @@ Thumbs.db
 # --- Logs & Runtime ---
 *.log
 mediamtx.log
+*.key
+*.crt
+*.pem

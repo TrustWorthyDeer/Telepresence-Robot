@@ -1,3 +1,4 @@
 aiohttp
 aiortc
 gpiozero
+PyAudio==0.2.14

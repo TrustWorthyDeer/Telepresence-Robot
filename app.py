@@ -1,14 +1,16 @@
 import os
+import signal
+import ssl
 import subprocess
 import asyncio
-from aiohttp import web
+from aiohttp import WSCloseCode, web
 
 import robot.state as state
+from robot.audio import AudioBridge
 from robot.webrtc import websocket_handler as audio_ws_handler
 from robot.websocket import control_websocket_handler
 from robot.watchdog import watchdog_loop
 from robot.motors import DirectPiMotorDriver
-# from robot.audio import cleanup_audio
 
 from config import *
 
@@ -25,11 +27,25 @@ async def start_mediamtx(app):
     # Get the directory where app.py is located
     base_dir = os.path.dirname(os.path.abspath(__file__))
     mediamtx_path = os.path.join(base_dir, "mediamtx")
+    environment = os.environ.copy()
+    if app["tls_cert"] is not None:
+        environment.update(
+            {
+                "MTX_WEBRTCENCRYPTION": "yes",
+                "MTX_WEBRTCSERVERCERT": app["tls_cert"],
+                "MTX_WEBRTCSERVERKEY": app["tls_key"],
+            }
+        )
     
     try:
         # Popen runs the process in the background without blocking Python.
         # cwd ensures MediaMTX finds its mediamtx.yml config file.
-        app["mediamtx_process"] = subprocess.Popen([mediamtx_path], cwd=base_dir)
+        app["mediamtx_process"] = subprocess.Popen(
+            [mediamtx_path],
+            cwd=base_dir,
+            env=environment,
+            start_new_session=True,
+        )
         print("MediaMTX started successfully.")
     except FileNotFoundError:
         print(f"Error: Could not find MediaMTX binary at {mediamtx_path}")
@@ -60,7 +76,8 @@ async def motor_control_loop(app):
 async def start_background_tasks(app):
     # Starts Watchdog task in background.
     app["watchdog_task"] = asyncio.create_task(watchdog_loop(app))
-    app["motor_task"] = asyncio.create_task(motor_control_loop(app))
+    if "motor_driver" in app:
+        app["motor_task"] = asyncio.create_task(motor_control_loop(app))
 
 
 async def cleanup_background_tasks(app):
@@ -86,39 +103,79 @@ async def on_shutdown(app):
     # Frees hardware resources when the server stops.
     if state.active_client is not None and not state.active_client.closed:
         await state.active_client.close(
-            code=web.WSCloseCode.GOING_AWAY,
+            code=WSCloseCode.GOING_AWAY,
             message=b"Server shutting down",
         )
+    for ws in tuple(app["audio_websockets"]):
+        if not ws.closed:
+            await ws.close(
+                code=WSCloseCode.GOING_AWAY,
+                message=b"Server shutting down",
+            )
     await cleanup_background_tasks(app)
 
-    # Stop Motors safely
-    print("Shutting down hardware resources...")
-    print("Stopping Motors...")
-    app["motor_driver"].close()
+    motor_driver = app.get("motor_driver")
+    if motor_driver is not None:
+        print("Stopping Motors...")
+        motor_driver.close()
 
     # Terminate MediaMTX
     mtx_process = app.get("mediamtx_process")
-    if mtx_process and mtx_process.poll() is None:
+    if mtx_process is not None:
         print("Stopping MediaMTX...")
-        mtx_process.terminate()
-        mtx_process.wait()  # Wait for the process to exit cleanly
+        try:
+            os.killpg(mtx_process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            mtx_process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(mtx_process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            mtx_process.wait()
         
-    # Terminate PyAudio
-    # print("Stopping Audio...")
-    # cleanup_audio()
-
     print("Shutdown complete.")
+
+
+async def cleanup_audio_bridge(app):
+    app["audio_bridge"].shutdown()
 
 
 def main():
     app = web.Application()
 
-    app["motor_driver"] = DirectPiMotorDriver(in1=D0, in2=D1, in3=D2, in4=D3, min_pwm=PWM_MIN, max_pwm=PWM_MAX)
+    if MOTOR_CONTROL_ENABLED:
+        app["motor_driver"] = DirectPiMotorDriver(
+            in1=D0,
+            in2=D1,
+            in3=D2,
+            in4=D3,
+            min_pwm=PWM_MIN,
+            max_pwm=PWM_MAX,
+        )
+    app["audio_bridge"] = AudioBridge()
+    app["audio_websockets"] = set()
+
+    tls_cert = os.environ.get("TELEPRESENCE_TLS_CERT")
+    tls_key = os.environ.get("TELEPRESENCE_TLS_KEY")
+    if bool(tls_cert) != bool(tls_key):
+        raise RuntimeError(
+            "Set both TELEPRESENCE_TLS_CERT and TELEPRESENCE_TLS_KEY, or neither."
+        )
+    ssl_context = None
+    app["tls_cert"] = os.path.abspath(tls_cert) if tls_cert else None
+    app["tls_key"] = os.path.abspath(tls_key) if tls_key else None
+    if app["tls_cert"] is not None:
+        ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ssl_context.load_cert_chain(app["tls_cert"], app["tls_key"])
     
     # Register the startup and teardown functions
     app.on_startup.append(start_mediamtx)
     app.on_startup.append(start_background_tasks)
     app.on_shutdown.append(on_shutdown)
+    app.on_cleanup.append(cleanup_audio_bridge)
 
     # Setup web routes
     app.router.add_get("/", index)
@@ -130,8 +187,9 @@ def main():
     static_dir = os.path.join(base_dir, "static")
     app.router.add_static("/static/", path=static_dir, name="static")
 
-    print("Modular Telepresence Server running on http://0.0.0.0:8080")
-    web.run_app(app, host="0.0.0.0", port=8080)
+    scheme = "https" if ssl_context is not None else "http"
+    print(f"Modular Telepresence Server running on {scheme}://0.0.0.0:8080")
+    web.run_app(app, host="0.0.0.0", port=8080, ssl_context=ssl_context)
 
 
 if __name__ == "__main__":

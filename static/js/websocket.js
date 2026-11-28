@@ -14,7 +14,9 @@ disconnectBtn.addEventListener('click', disconnectRobot);
 function connectRobot() {
   telemetryDiv.innerText = 'Telemetry: Connecting...';
 
-  controlWS = new WebSocket(`ws://${window.location.host}/ws/control`);
+  const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  controlWS = new WebSocket(`${wsProtocol}//${window.location.host}/ws/control`);
+  startWebRTC();
 
   controlWS.onopen = () => {
     console.log('[WS Control] Connected');
@@ -32,9 +34,6 @@ function connectRobot() {
     requestAnimationFrame(() => {
       if (typeof renderControls === 'function') renderControls();
     });
-
-    // Start WebRTC stream
-    startWebRTC();
 
     // Heartbeat loop (100ms)
     heartbeatInterval = setInterval(sendControls, 100);

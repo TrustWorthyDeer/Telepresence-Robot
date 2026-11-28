@@ -7,8 +7,11 @@ WATCHDOG_INTERVAL = 0.1   # Watchdog loop check frequency in seconds (100ms)
 PWM_MIN = 70
 PWM_MAX = 255
 
-# H-Bridge Pin Assignment
-D0 = 18
-D1 = 19
-D2 = 12
-D3 = 13
+# H-Bridge pin assignment (BCM). Software PWM pins avoid I2S and its PWM peers.
+D0 = 5
+D1 = 6
+D2 = 16
+D3 = 26
+
+# Keep disabled until the motor driver is rewired to D0-D3 and tested safely.
+MOTOR_CONTROL_ENABLED = False
