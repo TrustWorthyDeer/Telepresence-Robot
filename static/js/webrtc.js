@@ -109,6 +109,7 @@ async function startWebRTC() {
 
     const videoOffer = await pcVideo.createOffer();
     await pcVideo.setLocalDescription(videoOffer);
+    await waitForIceGathering(pcVideo);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     let response;
