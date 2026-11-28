@@ -3,6 +3,8 @@ import json
 from aiohttp import WSCloseCode, web
 from aiortc import RTCPeerConnection, RTCSessionDescription
 
+from audio.audio import AudioBridge
+
 
 async def websocket_handler(request):
     ws = web.WebSocketResponse()
@@ -29,8 +31,9 @@ async def websocket_handler(request):
 
             peer = RTCPeerConnection()
             try:
-                mic_track = request.app["audio_bridge"].create_mic_track()
-                speaker_sink = request.app["audio_bridge"].create_speaker_sink()
+                audio_bridge: AudioBridge = request.app["audio_bridge"]
+                mic_track = audio_bridge.create_mic_track()
+                speaker_sink = audio_bridge.create_speaker_sink()
                 peer.addTrack(mic_track)
 
                 @peer.on("track")

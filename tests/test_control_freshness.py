@@ -1,6 +1,6 @@
 import unittest
 
-from robot.websocket import is_fresh_control_command
+from web.websocket import is_fresh_control_command
 
 
 class ControlFreshnessTests(unittest.TestCase):

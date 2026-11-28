@@ -1,8 +1,15 @@
 from gpiozero import PWMOutputDevice
 
-
-PWM_FREQUENCY = 1000
-AUDIO_PWM_CONFLICT_PINS = frozenset({12, 13, 18, 19, 20, 21})
+from config import (
+    D0,
+    D1,
+    D2,
+    D3,
+    MOTOR_PWM_CONFLICT_PINS,
+    MOTOR_PWM_FREQUENCY,
+    PWM_MAX,
+    PWM_MIN,
+)
 
 
 def _create_software_pwm_factory():
@@ -16,11 +23,19 @@ def _create_software_pwm_factory():
 
 
 class DirectPiMotorDriver:
-    def __init__(self, in1=5, in2=6, in3=16, in4=26, min_pwm=70, max_pwm=255):
+    def __init__(
+        self,
+        in1=D0,
+        in2=D1,
+        in3=D2,
+        in4=D3,
+        min_pwm=PWM_MIN,
+        max_pwm=PWM_MAX,
+    ):
         pins = (in1, in2, in3, in4)
         if len(set(pins)) != len(pins):
             raise ValueError("Each motor input must use a distinct GPIO pin.")
-        conflicts = set(pins) & AUDIO_PWM_CONFLICT_PINS
+        conflicts = set(pins) & MOTOR_PWM_CONFLICT_PINS
         if conflicts:
             raise ValueError(
                 f"Motor GPIO pins conflict with I2S or its hardware PWM channels: "
@@ -47,7 +62,7 @@ class DirectPiMotorDriver:
     def _create_pwm_device(self, pin):
         device = PWMOutputDevice(
             pin,
-            frequency=PWM_FREQUENCY,
+            frequency=MOTOR_PWM_FREQUENCY,
             pin_factory=self.pin_factory,
         )
         self.devices.append(device)

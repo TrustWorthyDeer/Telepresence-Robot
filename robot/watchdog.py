@@ -18,7 +18,7 @@ async def stop_robot():
 
     if changed:
         print("[WATCHDOG] Safety Timeout: STOP ROBOT")
-        from robot.websocket import send_active_state
+        from web.websocket import send_active_state
         await send_active_state()
 
         # Hardware UART / GPIO commands will go here later

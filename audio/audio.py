@@ -11,14 +11,15 @@ from av.audio.resampler import AudioResampler
 from aiortc import MediaStreamTrack
 from aiortc.mediastreams import MediaStreamError
 
-
-SAMPLE_RATE = 48000
-CHANNELS = 2
-SAMPLES_PER_FRAME = 960
-CARD_NAME_HINTS = ("voicehat", "i2s")
-MIC_GAIN = 2
-S32_MIN = -(1 << 31)
-S32_MAX = (1 << 31) - 1
+from config import (
+    AUDIO_CARD_NAME_HINTS,
+    AUDIO_CHANNELS,
+    AUDIO_MIC_GAIN,
+    AUDIO_S32_MAX,
+    AUDIO_S32_MIN,
+    AUDIO_SAMPLE_RATE,
+    AUDIO_SAMPLES_PER_FRAME,
+)
 
 
 def _microphone_frame(raw_data: bytes, pts: int) -> AudioFrame:
@@ -26,24 +27,27 @@ def _microphone_frame(raw_data: bytes, pts: int) -> AudioFrame:
     if samples.itemsize != 4:
         raise RuntimeError("I2S microphone capture requires 32-bit integers.")
     samples.frombytes(raw_data)
-    if len(samples) != SAMPLES_PER_FRAME * CHANNELS:
+    if len(samples) != AUDIO_SAMPLES_PER_FRAME * AUDIO_CHANNELS:
         raise ValueError("I2S microphone returned an unexpected sample count.")
 
     mono_samples = array.array(
         "i",
         (
-            max(S32_MIN, min(S32_MAX, samples[index] * MIC_GAIN))
-            for index in range(0, len(samples), CHANNELS)
+            max(
+                AUDIO_S32_MIN,
+                min(AUDIO_S32_MAX, samples[index] * AUDIO_MIC_GAIN),
+            )
+            for index in range(0, len(samples), AUDIO_CHANNELS)
         ),
     )
     frame = AudioFrame(
         format="s32",
         layout="mono",
-        samples=SAMPLES_PER_FRAME,
+        samples=AUDIO_SAMPLES_PER_FRAME,
     )
-    frame.sample_rate = SAMPLE_RATE
+    frame.sample_rate = AUDIO_SAMPLE_RATE
     frame.pts = pts
-    frame.time_base = Fraction(1, SAMPLE_RATE)
+    frame.time_base = Fraction(1, AUDIO_SAMPLE_RATE)
     frame.planes[0].update(mono_samples.tobytes())
     return frame
 
@@ -55,7 +59,11 @@ class PiMicTrack(MediaStreamTrack):
         super().__init__()
         self.stream = stream
         self.executor = executor
-        self.resampler = AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
+        self.resampler = AudioResampler(
+            format="s16",
+            layout="mono",
+            rate=AUDIO_SAMPLE_RATE,
+        )
         self.frames: deque[AudioFrame] = deque()
         self.pts = 0
 
@@ -65,11 +73,11 @@ class PiMicTrack(MediaStreamTrack):
             raw_data = await loop.run_in_executor(
                 self.executor,
                 self.stream.read,
-                SAMPLES_PER_FRAME,
+                AUDIO_SAMPLES_PER_FRAME,
                 False,
             )
             frame = _microphone_frame(raw_data, self.pts)
-            self.pts += SAMPLES_PER_FRAME
+            self.pts += AUDIO_SAMPLES_PER_FRAME
             self.frames.extend(self.resampler.resample(frame))
 
         return self.frames.popleft()
@@ -86,7 +94,11 @@ class PiSpeakerSink:
     def __init__(self, stream: Any, executor: Executor | None = None):
         self.stream = stream
         self.executor = executor
-        self.resampler = AudioResampler(format="s32", layout="stereo", rate=SAMPLE_RATE)
+        self.resampler = AudioResampler(
+            format="s32",
+            layout="stereo",
+            rate=AUDIO_SAMPLE_RATE,
+        )
         self.task: asyncio.Task[None] | None = None
 
     def start(self, track: MediaStreamTrack) -> None:
@@ -152,17 +164,20 @@ class AudioBridge:
                 raise RuntimeError(
                     f"Invalid I2S {direction} device index: {configured_index}"
                 ) from exc
-            if device[max_channels_key] < CHANNELS:
+            if device[max_channels_key] < AUDIO_CHANNELS:
                 raise RuntimeError(
-                    f"Audio device {index} does not support {CHANNELS}-channel {direction}."
+                    f"Audio device {index} does not support "
+                    f"{AUDIO_CHANNELS}-channel {direction}."
                 )
             return index
 
         compatible = [
             device
             for device in devices
-            if device[max_channels_key] >= CHANNELS
-            and any(hint in device["name"].lower() for hint in CARD_NAME_HINTS)
+            if device[max_channels_key] >= AUDIO_CHANNELS
+            and any(
+                hint in device["name"].lower() for hint in AUDIO_CARD_NAME_HINTS
+            )
         ]
         if compatible:
             return int(compatible[0]["index"])
@@ -180,22 +195,22 @@ class AudioBridge:
     def create_mic_track(self) -> PiMicTrack:
         stream = self.pa.open(
             format=self.pyaudio_module.paInt32,
-            channels=CHANNELS,
-            rate=SAMPLE_RATE,
+            channels=AUDIO_CHANNELS,
+            rate=AUDIO_SAMPLE_RATE,
             input=True,
             input_device_index=self._device_index("input"),
-            frames_per_buffer=SAMPLES_PER_FRAME,
+            frames_per_buffer=AUDIO_SAMPLES_PER_FRAME,
         )
         return PiMicTrack(stream, self.executor)
 
     def create_speaker_sink(self) -> PiSpeakerSink:
         stream = self.pa.open(
             format=self.pyaudio_module.paInt32,
-            channels=CHANNELS,
-            rate=SAMPLE_RATE,
+            channels=AUDIO_CHANNELS,
+            rate=AUDIO_SAMPLE_RATE,
             output=True,
             output_device_index=self._device_index("output"),
-            frames_per_buffer=SAMPLES_PER_FRAME,
+            frames_per_buffer=AUDIO_SAMPLES_PER_FRAME,
         )
         return PiSpeakerSink(stream, self.executor)
 

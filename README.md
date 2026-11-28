@@ -58,19 +58,34 @@
       <td>1 set</td>
     </tr>
     <tr>
-      <td><strong>Battery Management</strong></td>
-      <td>20A 3S BMS module for battery protection and balancing</td>
+      <td><strong>I²S Speaker Amplifier</strong></td>
+      <td>MAX98357A mono amplifier module</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td><strong>I²S Microphone</strong></td>
+      <td>INMP441 MEMS microphone module</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td><strong>Speaker</strong></td>
+      <td>3W, 8Ω speaker connected to the MAX98357A</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td><strong>Power Bank</strong></td>
+      <td>USB-C PD-capable power bank with a 12V output profile and sufficient power capacity for the robot</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td><strong>USB-C PD Trigger</strong></td>
+      <td>Type-C QC/AFC/PD 2.0/3.0 to DC trigger board (the PD trigger module used in this build), configured to request 12V from the power bank</td>
       <td>1</td>
     </tr>
     <tr>
       <td><strong>Voltage Step-Down (Power)</strong></td>
       <td>LM2596 DC-to-DC Buck Converters (One tuned to 5V for Pi, one tuned to 6V for Motors)</td>
       <td>2</td>
-    </tr>
-    <tr>
-      <td><strong>Voltage Step-Down (Charging)</strong></td>
-      <td>XL4015 DC-to-DC Buck Converter (Steps down 15-20V input source to 12.6V for 3S battery charging)</td>
-      <td>1</td>
     </tr>
   </tbody>
 </table>
@@ -79,46 +94,52 @@
 <p>The system utilizes a direct-control topology with dedicated power isolation:</p>
 <ul>
   <li><strong>Motor Control Pipeline:</strong> The Raspberry Pi receives high-level user commands from the web UI, calculates differential drive (skid steer) mixing, and outputs software-timed PWM via <code>lgpio</code> to the <strong>ZK-5AD Motor Driver</strong>.</li>
-  <li><strong>Power Distribution:</strong> The robot is powered by a 3S lithium pack managed safely by a <strong>20A 3S BMS</strong>. To prevent motor noise from resetting the Pi, power is split using two isolated <strong>LM2596 buck converters</strong>: one supplying a steady 5V to the Pi, and the other supplying 6V to the ZK-5AD.</li>
-  <li><strong>Onboard Charging:</strong> An <strong>XL4015 buck converter</strong> is integrated into the chassis to act as a charging regulator, taking higher-voltage inputs (15-20V) and stepping them down to a safe 12.6V to charge the 3S pack through the BMS.</li>
+  <li><strong>Power Distribution:</strong> A USB-C PD-capable power bank supplies 12V through a PD trigger board configured to request that profile. Separate <strong>LM2596 buck converters</strong> step this supply down to 5V for the Pi and 6V for the motor driver. Verify that the bank, trigger board, wiring, and converters are rated for the combined load; keep the Pi and motor power rails appropriately isolated to reduce motor noise.</li>
+  <li><strong>Audio:</strong> The INMP441 microphone and MAX98357A amplifier share the Pi's I²S clock lines; the amplifier drives the 3W 8Ω speaker.</li>
 </ul>
 
 <h3>Circuit Diagram &amp; Robot Photos</h3>
-<p><em>[Insert schematic diagram here outlining Pi-to-ZK-5AD GPIO wiring, buck converter power rails, and BMS integration.]</em></p>
+<p><em>[Insert schematic diagram here outlining Pi-to-ZK-5AD GPIO wiring, I²S audio wiring, the PD trigger, and buck-converter power rails.]</em></p>
 <p><em>[Insert photos of the physical 4WD chassis and internal electronics bay here.]</em></p>
 
 <hr />
 
 <h2>📋 To Implement (Pending Hardware Integration)</h2>
 <ul>
-  <li><strong>Dashboard Telemetry (Optional):</strong> If battery monitoring is desired in the UI in the future, integrate an I2C ADC (like an INA219) to read the 3S voltage pack directly to the Pi.</li>
+  <li><strong>Power Telemetry (Optional):</strong> If supply monitoring is desired in the UI, add a suitable voltage/current monitor for the 12V PD supply.</li>
 </ul>
 
 <hr />
 
 <h2>📁 Repository Structure</h2>
 <pre><code>├── app.py                  # Main entrypoint (launches MediaMTX &amp; HTTP(S)/WS server)
-├── config.py               # Application configuration parameters
+├── config.py               # Shared control, audio, and motor settings
+├── audio/
+│   ├── __init__.py
+│   └── audio.py            # I2S microphone/speaker bridge
+├── web/
+│   ├── __init__.py
+│   ├── webrtc.py           # WebRTC audio signaling and peer lifecycle
+│   └── websocket.py        # Control WebSocket and state updates
 ├── mediamtx                # MediaMTX executable binary for Pi architecture
 ├── mediamtx.yml            # MediaMTX camera and streaming configuration
 ├── requirements.txt        # Minimal Python dependencies
-├── LICENSE                 # Non-Commercial License (PolyForm Noncommercial 1.0.0)
+├── LICENSE.md              # Non-Commercial License (PolyForm Noncommercial 1.0.0)
 ├── THIRD_PARTY_LICENSES.md # MediaMTX and third-party attributions
 ├── index.html              # Mobile/Desktop Web Cockpit UI
 ├── robot/
-│   ├── audio.py            # I2S microphone/speaker bridge for WebRTC audio
 │   ├── motors.py           # Direct GPIO PWM motor driver control (ZK-5AD)
 │   ├── state.py            # Robot state management
-│   ├── watchdog.py         # Safety watchdog and heartbeat monitor
-│   ├── webrtc.py           # WebRTC audio signaling and peer lifecycle
-│   └── websocket.py        # Async Python WebSocket handler &amp; safety lock
-└── static/
-    ├── css/
-    │   └── style.css       # Responsive touch layout &amp; viewport CSS
-    └── js/
-        ├── script.js       # Touch joystick UI logic
-        ├── webrtc.js       # WHEP video and bidirectional WebRTC audio client
-        └── websocket.js    # Telemetry connection &amp; heartbeat loop</code></pre>
+│   └── watchdog.py         # Safety watchdog and heartbeat monitor
+├── static/
+│   ├── css/
+│   │   └── style.css       # Responsive touch layout &amp; viewport CSS
+│   └── js/
+│       ├── script.js       # Touch joystick UI logic
+│       ├── webrtc.js       # WHEP video and bidirectional WebRTC audio client
+│       └── websocket.js    # Telemetry connection &amp; heartbeat loop
+└── tests/                  # Focused regression tests</code></pre>
+<p>The focused regression tests are kept in <code>tests/</code>; they cover audio conversion, control freshness, motor PWM setup, shutdown, and watchdog behavior.</p>
 
 <hr />
 
@@ -180,10 +201,16 @@ source .venv/bin/activate</code></pre>
 
 <h3>4. HTTPS Setup</h3>
 <p>Browser microphone access requires a secure context. The app supports HTTPS for its UI/control/audio-signaling endpoints and enables HTTPS on MediaMTX's WebRTC signaling endpoint when certificate paths are supplied. Use a certificate trusted by the browser and valid for the Pi's hostname; a browser warning for an untrusted/self-signed certificate can still prevent microphone access.</p>
-<p>Set the certificate and private-key paths before starting the app (do not commit the key):</p>
-<pre><code>export TELEPRESENCE_TLS_CERT=/path/to/pi-fullchain.pem
-export TELEPRESENCE_TLS_KEY=/path/to/pi-private-key.pem</code></pre>
-<p>Run both exports in the same shell before <code>python app.py</code>. If either variable is missing, the app serves plain HTTP; opening that listener with <code>https://</code> causes a browser SSL protocol error. Then browse to <code>https://&lt;certificate-hostname&gt;:8080</code>. The certificate must include that exact hostname (for example, <code>rcpi.local</code>) and be trusted by the browser. A self-signed certificate warning is not sufficient for microphone access. HTTPS MediaMTX signaling uses port <code>8889</code>; WebRTC media continues over its configured ICE/UDP port.</p>
+<p>Install <code>mkcert</code> and generate a certificate for the Pi's local hostname:</p>
+<pre><code>sudo apt install mkcert
+mkcert -install
+mkcert -cert-file "$HOME/rcpi.local.pem" \
+  -key-file "$HOME/rcpi.local-key.pem" rcpi.local</code></pre>
+<p>Start the app with both TLS variables set in the same terminal:</p>
+<pre><code>export TELEPRESENCE_TLS_CERT="$HOME/rcpi.local.pem"
+export TELEPRESENCE_TLS_KEY="$HOME/rcpi.local-key.pem"
+python /home/rcpi/Telepresence-Robot/app.py</code></pre>
+<p>Then browse to <code>https://rcpi.local:8080</code>. The certificate authority created by <code>mkcert -install</code> is trusted on the Pi only. Since the browser runs on your phone or Mac, install/trust the public <code>rootCA.pem</code> from <code>mkcert -CAROOT</code> on that client device too; never copy or share <code>rootCA-key.pem</code>. Keep the generated certificate and private key on the Pi and do not commit them. If TLS variables are unset, the app serves HTTP, and visiting it with <code>https://</code> produces an SSL protocol error. HTTPS MediaMTX signaling uses port <code>8889</code>; WebRTC media uses its configured ICE/UDP port.</p>
 
 <hr />
 

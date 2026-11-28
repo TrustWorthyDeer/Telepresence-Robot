@@ -15,3 +15,16 @@ D3 = 26
 
 # Keep disabled until the motor driver is rewired to D0-D3 and tested safely.
 MOTOR_CONTROL_ENABLED = False
+
+# I2S audio capture and WebRTC frame settings.
+AUDIO_SAMPLE_RATE = 48000
+AUDIO_CHANNELS = 2
+AUDIO_SAMPLES_PER_FRAME = 960
+AUDIO_CARD_NAME_HINTS = ("voicehat", "i2s")
+AUDIO_MIC_GAIN = 2
+AUDIO_S32_MIN = -(1 << 31)
+AUDIO_S32_MAX = (1 << 31) - 1
+
+# Software PWM settings. Excluded GPIOs overlap I2S or its hardware PWM peers.
+MOTOR_PWM_FREQUENCY = 1000
+MOTOR_PWM_CONFLICT_PINS = frozenset({12, 13, 18, 19, 20, 21})

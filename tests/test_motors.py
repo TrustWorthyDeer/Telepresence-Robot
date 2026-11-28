@@ -1,11 +1,8 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from robot.motors import (
-    AUDIO_PWM_CONFLICT_PINS,
-    PWM_FREQUENCY,
-    DirectPiMotorDriver,
-)
+from config import MOTOR_PWM_CONFLICT_PINS, MOTOR_PWM_FREQUENCY
+from robot.motors import DirectPiMotorDriver
 
 
 class SoftwareMotorDriverTests(unittest.TestCase):
@@ -21,11 +18,11 @@ class SoftwareMotorDriverTests(unittest.TestCase):
         self.assertEqual(
             pwm_device.call_args_list,
             [
-                call(pin, frequency=PWM_FREQUENCY, pin_factory=factory)
+                call(pin, frequency=MOTOR_PWM_FREQUENCY, pin_factory=factory)
                 for pin in (5, 6, 16, 26)
             ],
         )
-        self.assertTrue(set((5, 6, 16, 26)).isdisjoint(AUDIO_PWM_CONFLICT_PINS))
+        self.assertTrue(set((5, 6, 16, 26)).isdisjoint(MOTOR_PWM_CONFLICT_PINS))
 
         driver.close()
         factory.close.assert_called_once()

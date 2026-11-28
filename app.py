@@ -6,13 +6,13 @@ import asyncio
 from aiohttp import WSCloseCode, web
 
 import robot.state as state
-from robot.audio import AudioBridge
-from robot.webrtc import websocket_handler as audio_ws_handler
-from robot.websocket import control_websocket_handler
+from audio.audio import AudioBridge
 from robot.watchdog import watchdog_loop
 from robot.motors import DirectPiMotorDriver
+from web.webrtc import websocket_handler as audio_ws_handler
+from web.websocket import control_websocket_handler
 
-from config import *
+from config import D0, D1, D2, D3, MOTOR_CONTROL_ENABLED, PWM_MAX, PWM_MIN
 
 
 async def index(request):
