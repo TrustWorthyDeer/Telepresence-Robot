@@ -16,11 +16,12 @@
 <ul>
   <li>📹 <strong>Full 4:3 Uncropped Sensor Feed:</strong> Configured for native <code>1280x960 @ 30fps</code> camera capture to maximize vertical ground visibility ahead of the robot.</li>
   <li>🚀 <strong>Embedded MediaMTX Subprocess:</strong> The Python backend automatically manages, launches, and monitors the MediaMTX binary—no separate terminal processes required.</li>
-  <li>⚡ <strong>Ultra-Low Latency Video &amp; Audio:</strong> Hardware-accelerated WebRTC (WHEP) video streaming and bidirectional WebRTC audio.</li>
-  <li>🎙️ <strong>Bidirectional I²S Audio:</strong> Push-to-talk browser microphone audio to the Pi speaker and live Pi microphone audio to the browser.</li>
+  <li>⚡ <strong>Low-Latency Streaming:</strong> WebRTC/WHEP video from MediaMTX, plus a separate bidirectional WebRTC audio connection.</li>
+  <li>🎙️ <strong>Two-Way I²S Audio:</strong> INMP441 microphone audio streams from the Pi to the browser; browser push-to-talk sends audio to the MAX98357A amplifier and 3W, 8Ω speaker.</li>
   <li>📱 <strong>Mobile Dual-Thumb Cockpit UI:</strong> Touch-first joystick tracks with dynamic viewport notch handling (<code>dvh</code>) and custom landscape/portrait views.</li>
-  <li>🔒 <strong>Single-Client Lockout:</strong> Hardware safety enforcement ensuring only one active driver can control the robot at a time.</li>
-  <li>📡 <strong>10Hz Telemetry &amp; Safety Watchdog:</strong> Continuous WebSocket heartbeat loop that automatically halts motors if signal is lost.</li>
+  <li>🔒 <strong>Secure Browser Access:</strong> Optional HTTPS/WSS for the controller and MediaMTX WebRTC signaling; the certificate must be trusted by the phone or computer using the page.</li>
+  <li>🕹️ <strong>Control Safety:</strong> Single-driver lockout, stale-command rejection, 10Hz WebSocket heartbeats, and a watchdog that zeros motion commands when heartbeats stop. Motor output remains disabled until hardware is wired and explicitly enabled.</li>
+  <li>⚙️ <strong>Software PWM Motor Driver:</strong> An <code>lgpio</code>-based software-PWM driver avoids the I²S hardware PWM pins; motor control is disabled by default pending hardware integration.</li>
 </ul>
 
 <hr />
@@ -200,17 +201,21 @@ source .venv/bin/activate</code></pre>
 <hr />
 
 <h3>4. HTTPS Setup</h3>
-<p>Browser microphone access requires a secure context. The app supports HTTPS for its UI/control/audio-signaling endpoints and enables HTTPS on MediaMTX's WebRTC signaling endpoint when certificate paths are supplied. Use a certificate trusted by the browser and valid for the Pi's hostname; a browser warning for an untrusted/self-signed certificate can still prevent microphone access.</p>
-<p>Install <code>mkcert</code> and generate a certificate for the Pi's local hostname:</p>
+<p>Browser microphone access requires a secure context. The app supports HTTPS for its UI/control/audio-signaling endpoints and enables HTTPS on MediaMTX's WebRTC signaling endpoint when certificate paths are supplied. The certificate must be trusted by the phone or computer opening the page, and must include the exact hostname or IP address used in the URL.</p>
+<p>Install <code>mkcert</code> and generate one certificate covering both the Pi's local hostname and its Tailscale IPv4 address:</p>
 <pre><code>sudo apt install mkcert
 mkcert -install
-mkcert -cert-file "$HOME/rcpi.local.pem" \
-  -key-file "$HOME/rcpi.local-key.pem" rcpi.local</code></pre>
-<p>Start the app with both TLS variables set in the same terminal:</p>
-<pre><code>export TELEPRESENCE_TLS_CERT="$HOME/rcpi.local.pem"
-export TELEPRESENCE_TLS_KEY="$HOME/rcpi.local-key.pem"
-python /home/rcpi/Telepresence-Robot/app.py</code></pre>
-<p>Then browse to <code>https://rcpi.local:8080</code>. The certificate authority created by <code>mkcert -install</code> is trusted on the Pi only. Since the browser runs on your phone or Mac, install/trust the public <code>rootCA.pem</code> from <code>mkcert -CAROOT</code> on that client device too; never copy or share <code>rootCA-key.pem</code>. Keep the generated certificate and private key on the Pi and do not commit them. If TLS variables are unset, the app serves HTTP, and visiting it with <code>https://</code> produces an SSL protocol error. HTTPS MediaMTX signaling uses port <code>8889</code>; WebRTC media uses its configured ICE/UDP port.</p>
+PI_LOCAL_HOST="$(hostname -s).local"
+PI_TAILSCALE_IP="$(tailscale ip -4)"
+mkcert -cert-file "$HOME/telepresence.pem" \
+  -key-file "$HOME/telepresence-key.pem" \
+  "$PI_LOCAL_HOST" "$PI_TAILSCALE_IP"</code></pre>
+<p>If you prefer the Tailscale MagicDNS name instead of its IP, include the Pi's full MagicDNS hostname as another name in the <code>mkcert</code> command. If the LAN name is not <code>&lt;hostname&gt;.local</code>, replace <code>PI_LOCAL_HOST</code> with the actual name you use.</p>
+<p>Start the app with both TLS variables set in the same terminal, from the project directory:</p>
+<pre><code>export TELEPRESENCE_TLS_CERT="$HOME/telepresence.pem"
+export TELEPRESENCE_TLS_KEY="$HOME/telepresence-key.pem"
+python app.py</code></pre>
+<p>Use <code>https://&lt;pi-local-hostname&gt;.local:8080</code> on the LAN or <code>https://&lt;pi-tailscale-ip&gt;:8080</code> over Tailscale. The Tailscale IP is included as an IP subject alternative name, so it must match the address in the URL. Tailscale encrypts the network connection but does not automatically make a browser trust the HTTPS certificate. <code>mkcert -install</code> trusts its certificate authority on the Pi only; install/trust the public <code>rootCA.pem</code> from <code>mkcert -CAROOT</code> on each phone or computer that will open the page. Never copy or share <code>rootCA-key.pem</code>. Keep the generated certificate and private key on the Pi and do not commit them. If TLS variables are unset, the app serves HTTP; opening that listener with <code>https://</code> causes an SSL protocol error. HTTPS MediaMTX signaling uses port <code>8889</code>; WebRTC media uses its configured ICE/UDP port.</p>
 
 <hr />
 
