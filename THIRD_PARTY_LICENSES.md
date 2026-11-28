@@ -32,3 +32,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## RNNoise speech-denoising model
+
+- **Project URL:** https://github.com/GregorR/rnnoise-models
+- **Model:** `beguiling-drafter-2018-08-30/bd.rnnn`
+- **SHA-256:** `ae3f7411e1e6a884f839a4a145c394408398f09854dbc1216ee02faafc98a17b`
+
+The upstream project describes its model files as non-copyrightable and lists
+this model as intended for voice in typical recording environments with fans,
+air conditioning, and computers.

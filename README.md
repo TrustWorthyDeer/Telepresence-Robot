@@ -17,7 +17,7 @@
   <li>📹 <strong>Full 4:3 Uncropped Sensor Feed:</strong> Configured for native <code>1280x960 @ 30fps</code> camera capture to maximize vertical ground visibility ahead of the robot.</li>
   <li>🚀 <strong>Embedded MediaMTX Subprocess:</strong> The Python backend automatically manages, launches, and monitors the MediaMTX binary—no separate terminal processes required.</li>
   <li>⚡ <strong>Low-Latency Streaming:</strong> WebRTC/WHEP video from MediaMTX, plus a separate bidirectional WebRTC audio connection.</li>
-  <li>🎙️ <strong>Two-Way I²S Audio:</strong> INMP441 microphone audio streams from the Pi to the browser; browser push-to-talk sends audio to the MAX98357A amplifier and 3W, 8Ω speaker.</li>
+  <li>🎙️ <strong>Two-Way I²S Audio:</strong> INMP441 microphone audio with Pi-side spectral noise reduction streams to the browser; browser push-to-talk sends audio to the MAX98357A amplifier and 3W, 8Ω speaker.</li>
   <li>📱 <strong>Mobile Dual-Thumb Cockpit UI:</strong> Touch-first joystick tracks with dynamic viewport notch handling (<code>dvh</code>) and custom landscape/portrait views.</li>
   <li>🔒 <strong>Secure Browser Access:</strong> Optional HTTPS/WSS for the controller and MediaMTX WebRTC signaling; the certificate must be trusted by the phone or computer using the page.</li>
   <li>🕹️ <strong>Control Safety:</strong> Single-driver lockout, stale-command rejection, 10Hz WebSocket heartbeats, and a watchdog that zeros motion commands when heartbeats stop. Motor output remains disabled until hardware is wired and explicitly enabled.</li>
@@ -144,6 +144,63 @@
 
 <hr />
 
+<h2>📚 Technical Resources &amp; Documentation</h2>
+<p>These are the main libraries, protocols, algorithms, and hardware references used by the project.</p>
+<ul>
+  <li><strong>Backend and networking:</strong>
+    <a href="https://docs.python.org/3/library/asyncio.html">Python asyncio</a> (async event loop),
+    <a href="https://docs.aiohttp.org/en/stable/">aiohttp</a> (HTTP/HTTPS and WebSocket server),
+    <a href="https://aiortc.readthedocs.io/en/latest/">aiortc</a> (Python WebRTC),
+    and <a href="https://www.rfc-editor.org/rfc/rfc6455">WebSocket protocol (RFC 6455)</a>.
+    Project entry point and configuration: <a href="./app.py"><code>app.py</code></a>,
+    <a href="./config.py"><code>config.py</code></a>,
+    <a href="./web/webrtc.py"><code>web/webrtc.py</code></a>,
+    <a href="./web/websocket.py"><code>web/websocket.py</code></a>.
+  </li>
+  <li><strong>Browser communication:</strong>
+    <a href="https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection">WebRTC RTCPeerConnection</a>,
+    <a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia">microphone capture with getUserMedia</a>,
+    and <a href="https://datatracker.ietf.org/doc/draft-ietf-wish-whep/">WebRTC-HTTP Egress Protocol (WHEP)</a>
+    for viewing the MediaMTX camera stream.
+  </li>
+  <li><strong>Video streaming:</strong>
+    <a href="https://mediamtx.org/docs/kickoff/introduction">MediaMTX documentation</a>,
+    <a href="https://mediamtx.org/docs/publish/raspberry-pi-cameras">Raspberry Pi camera publishing guide</a>,
+    and <a href="https://github.com/bluenviron/mediamtx">MediaMTX source repository</a>.
+    Project configuration: <a href="./mediamtx.yml"><code>mediamtx.yml</code></a>.
+  </li>
+  <li><strong>Audio capture, playback, and processing:</strong>
+    <a href="https://pyav.org/docs/stable/">PyAV</a> (FFmpeg bindings),
+    <a href="https://ffmpeg.org/ffmpeg-filters.html#arnndn">FFmpeg arnndn filter</a> (RNNoise-based neural noise suppression),
+    <a href="https://github.com/xiph/rnnoise">RNNoise algorithm and library</a>,
+    and <a href="https://github.com/GregorR/rnnoise-models/tree/master/beguiling-drafter-2018-08-30">the included speech model and its training notes</a>.
+    The model's provenance is recorded in <a href="./THIRD_PARTY_LICENSES.md"><code>THIRD_PARTY_LICENSES.md</code></a>.
+    <a href="https://people.csail.mit.edu/hubert/pyaudio/">PyAudio</a> and
+    <a href="https://www.alsa-project.org/wiki/Main_Page">ALSA</a> are used for I²S audio-device access.
+    Project audio pipeline: <a href="./audio/audio.py"><code>audio/audio.py</code></a>.
+  </li>
+  <li><strong>I²S hardware:</strong>
+    <a href="https://learn.adafruit.com/adafruit-i2s-mems-microphone-breakout">Adafruit I²S MEMS microphone guide</a>
+    (INMP441 wiring and setup) and
+    <a href="https://learn.adafruit.com/adafruit-max98357-i2s-class-d-mono-amp">Adafruit MAX98357A guide</a>
+    (I²S amplifier wiring and setup).
+  </li>
+  <li><strong>GPIO and Raspberry Pi configuration:</strong>
+    <a href="https://gpiozero.readthedocs.io/en/stable/">gpiozero</a> and its
+    <a href="https://gpiozero.readthedocs.io/en/stable/api_pins.html#lgpio">LGPIO pin factory</a>
+    (software PWM), <a href="http://abyz.me.uk/lg/lgpio.html">lgpio documentation</a>,
+    and <a href="https://www.raspberrypi.com/documentation/computers/config_txt.html">Raspberry Pi <code>config.txt</code> reference</a>
+    (device-tree overlays, including I²S). Project motor logic: <a href="./robot/motors.py"><code>robot/motors.py</code></a>.
+  </li>
+  <li><strong>Remote HTTPS access:</strong>
+    <a href="https://github.com/FiloSottile/mkcert">mkcert</a> for locally trusted development certificates
+    and <a href="https://tailscale.com/kb/1081/magicdns">Tailscale MagicDNS</a> for resolving devices on a tailnet.
+    See <a href="#https-setup">HTTPS Setup</a> for certificate generation and device-trust instructions.
+  </li>
+</ul>
+
+<hr />
+
 <h2>🚀 Installation &amp; Setup</h2>
 
 <h3>1. Prerequisites</h3>
@@ -172,7 +229,7 @@
 <p>Adafruit's INMP441-compatible I²S microphone guide calls for one reboot after enabling its overlay. Its MAX98357A manual setup also calls for one reboot. The second reboot mentioned in Adafruit's older installer instructions is only for desktop volume-control detection after testing; it is not required for this headless robot setup.</p>
 <p>After reboot, confirm the sound card appears in both <code>aplay -l</code> and <code>arecord -l</code>. Use the card number shown there in <code>speaker-test -D plughw:&lt;card&gt;,0 -c 2 -r 48000</code> to test speaker output, and <code>arecord -D plughw:&lt;card&gt;,0 -c 2 -r 48000 -f S32_LE -d 5 /tmp/i2s-mic-test.wav</code> to test the microphone.</p>
 <p>The wiring is: MAX98357A DIN=GPIO21, INMP441 SD=GPIO20, and shared BCLK=GPIO18 / LRC or WS=GPIO19. Keep the microphone powered from 3.3V and the amplifier from 5V. A single mono INMP441 occupies one channel of the stereo I²S capture stream.</p>
-<p>The browser microphone track selects the INMP441's left channel (L/R is grounded) and applies 2x digital gain with clipping protection. This is roughly 12 dB louder than the previous stereo-to-mono average; digital gain also raises noise and cannot replace microphone placement.</p>
+<p>The Pi's outgoing microphone track selects the INMP441's left channel (L/R is grounded), applies 2x digital gain with clipping protection, and uses FFmpeg's native RNNoise filter through PyAV. Its included speech model is trained for voice with background sounds such as fans, air conditioning, and computers. This avoids a separate Python DSP dependency. Strong noise suppression can also affect quiet speech; tune <code>AUDIO_NOISE_MIX</code> in <code>config.py</code> if needed. Digital gain raises noise too, and processing cannot replace microphone placement or vibration isolation.</p>
 
 <hr />
 
@@ -200,7 +257,7 @@ source .venv/bin/activate</code></pre>
 
 <hr />
 
-<h3>4. HTTPS Setup</h3>
+<h3 id="https-setup">4. HTTPS Setup</h3>
 <p>Browser microphone access requires a secure context. The app supports HTTPS for its UI/control/audio-signaling endpoints and enables HTTPS on MediaMTX's WebRTC signaling endpoint when certificate paths are supplied. The certificate must be trusted by the phone or computer opening the page, and must include the exact hostname or IP address used in the URL.</p>
 <p>Install <code>mkcert</code> and generate one certificate covering both the Pi's local hostname and its Tailscale IPv4 address:</p>
 <pre><code>sudo apt install mkcert
@@ -215,7 +272,7 @@ mkcert -cert-file "$HOME/telepresence.pem" \
 <pre><code>export TELEPRESENCE_TLS_CERT="$HOME/telepresence.pem"
 export TELEPRESENCE_TLS_KEY="$HOME/telepresence-key.pem"
 python app.py</code></pre>
-<p>Use <code>https://&lt;pi-local-hostname&gt;.local:8080</code> on the LAN or <code>https://&lt;pi-tailscale-ip&gt;:8080</code> over Tailscale. The Tailscale IP is included as an IP subject alternative name, so it must match the address in the URL. Tailscale encrypts the network connection but does not automatically make a browser trust the HTTPS certificate. <code>mkcert -install</code> trusts its certificate authority on the Pi only; install/trust the public <code>rootCA.pem</code> from <code>mkcert -CAROOT</code> on each phone or computer that will open the page. Never copy or share <code>rootCA-key.pem</code>. Keep the generated certificate and private key on the Pi and do not commit them. If TLS variables are unset, the app serves HTTP; opening that listener with <code>https://</code> causes an SSL protocol error. HTTPS MediaMTX signaling uses port <code>8889</code>; WebRTC media uses its configured ICE/UDP port.</p>
+<p>Use <code>https://&lt;pi-local-hostname&gt;.local:8080</code> on the LAN or <code>https://&lt;pi-tailscale-ip&gt;:8080</code> over Tailscale. The Tailscale IP is included as an IP subject alternative name, so it must match the address in the URL. Tailscale encrypts the network connection but does not automatically make a browser trust the HTTPS certificate. <code>mkcert -install</code> trusts its certificate authority on the Pi only; install/trust the public <code>rootCA.pem</code> from <code>mkcert -CAROOT</code> on each phone or computer that will open the page. On iPhone/iPad, install the CA profile and enable full trust under <strong>Settings → General → About → Certificate Trust Settings</strong>; Chrome on iOS uses the iOS trust store. Never copy or share <code>rootCA-key.pem</code>. Keep the generated certificate and private key on the Pi and do not commit them. If TLS variables are unset, the app serves HTTP; opening that listener with <code>https://</code> causes an SSL protocol error. HTTPS MediaMTX signaling uses port <code>8889</code>; WebRTC media uses its configured ICE/UDP port.</p>
 
 <hr />
 

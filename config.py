@@ -1,3 +1,5 @@
+from pathlib import Path
+
 # Robot Safety & Watchdog Settings
 COMMAND_TIMEOUT_MS = 500  # Stop robot if no command/heartbeat received within 500ms
 MAX_CONTROL_AGE_MS = 500  # Reject control frames queued for longer than the watchdog timeout
@@ -24,6 +26,11 @@ AUDIO_CARD_NAME_HINTS = ("voicehat", "i2s")
 AUDIO_MIC_GAIN = 2
 AUDIO_S32_MIN = -(1 << 31)
 AUDIO_S32_MAX = (1 << 31) - 1
+AUDIO_NOISE_MODEL_PATH = (
+    Path(__file__).resolve().parent / "audio" / "models" / "bd.rnnn"
+)
+# FFmpeg arnndn mix: 1.0 uses the denoised signal; lower values blend input back in.
+AUDIO_NOISE_MIX = 1.0
 
 # Software PWM settings. Excluded GPIOs overlap I2S or its hardware PWM peers.
 MOTOR_PWM_FREQUENCY = 1000

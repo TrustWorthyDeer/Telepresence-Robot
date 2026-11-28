@@ -4,6 +4,7 @@ import unittest
 from fractions import Fraction
 from unittest.mock import AsyncMock, Mock
 
+import numpy as np
 from av import AudioFrame
 from aiortc.mediastreams import MediaStreamError
 
@@ -15,6 +16,7 @@ from config import (
     AUDIO_SAMPLES_PER_FRAME,
 )
 from audio.audio import (
+    _MicrophoneNoiseSuppressor,
     PiMicTrack,
     PiSpeakerSink,
     _microphone_frame,
@@ -60,6 +62,43 @@ class AudioBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(frame.sample_rate, AUDIO_SAMPLE_RATE)
         self.assertEqual(frame.samples, AUDIO_SAMPLES_PER_FRAME)
         stream.read.assert_called_once_with(AUDIO_SAMPLES_PER_FRAME, False)
+
+    def test_microphone_noise_suppressor_reduces_steady_tone(self):
+        suppressor = _MicrophoneNoiseSuppressor()
+        output_samples = []
+        input_rms = 5000 / np.sqrt(2)
+
+        for frame_index in range(60):
+            sample_indices = (
+                np.arange(AUDIO_SAMPLES_PER_FRAME)
+                + frame_index * AUDIO_SAMPLES_PER_FRAME
+            )
+            samples = (
+                5000
+                * np.sin(
+                    2 * np.pi * 700 * sample_indices / AUDIO_SAMPLE_RATE
+                )
+            ).astype(np.int16)
+            frame = AudioFrame.from_ndarray(
+                samples.reshape(1, -1),
+                format="s16",
+                layout="mono",
+            )
+            frame.sample_rate = AUDIO_SAMPLE_RATE
+            frame.pts = frame_index * AUDIO_SAMPLES_PER_FRAME
+            frame.time_base = Fraction(1, AUDIO_SAMPLE_RATE)
+            suppressor.push(frame)
+
+            while suppressor.frames.samples >= AUDIO_SAMPLES_PER_FRAME:
+                output_samples.extend(
+                    suppressor.frames.read(AUDIO_SAMPLES_PER_FRAME)
+                    .to_ndarray()[0]
+                    .tolist()
+                )
+
+        measured = np.asarray(output_samples[-AUDIO_SAMPLE_RATE:], dtype=np.float64)
+        output_rms = np.sqrt(np.mean(measured**2))
+        self.assertLess(output_rms, input_rms * 0.25)
 
     async def test_browser_audio_is_written_as_stereo_32_bit_i2s(self):
         stream = Mock()

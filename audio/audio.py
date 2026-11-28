@@ -6,8 +6,11 @@ from concurrent.futures import Executor
 from fractions import Fraction
 from typing import Any
 
+import av
 from av import AudioFrame
+from av.audio.fifo import AudioFifo
 from av.audio.resampler import AudioResampler
+from av.filter import Graph
 from aiortc import MediaStreamTrack
 from aiortc.mediastreams import MediaStreamError
 
@@ -15,6 +18,8 @@ from config import (
     AUDIO_CARD_NAME_HINTS,
     AUDIO_CHANNELS,
     AUDIO_MIC_GAIN,
+    AUDIO_NOISE_MIX,
+    AUDIO_NOISE_MODEL_PATH,
     AUDIO_S32_MAX,
     AUDIO_S32_MIN,
     AUDIO_SAMPLE_RATE,
@@ -52,6 +57,41 @@ def _microphone_frame(raw_data: bytes, pts: int) -> AudioFrame:
     return frame
 
 
+class _MicrophoneNoiseSuppressor:
+    def __init__(self):
+        graph = Graph()
+        self.source = graph.add_abuffer(
+            sample_rate=AUDIO_SAMPLE_RATE,
+            format="s16",
+            layout="mono",
+        )
+        denoiser = graph.add(
+            "arnndn",
+            f"m={AUDIO_NOISE_MODEL_PATH}:mix={AUDIO_NOISE_MIX}",
+        )
+        output_format = graph.add(
+            "aformat",
+            f"sample_fmts=s16:sample_rates={AUDIO_SAMPLE_RATE}:"
+            "channel_layouts=mono",
+        )
+        self.sink = graph.add("abuffersink")
+        self.source.link_to(denoiser)
+        denoiser.link_to(output_format)
+        output_format.link_to(self.sink)
+        graph.configure()
+
+        self.graph = graph
+        self.frames = AudioFifo()
+
+    def push(self, frame: AudioFrame) -> None:
+        self.source.push(frame)
+        while True:
+            try:
+                self.frames.write(self.sink.pull())
+            except av.error.BlockingIOError:
+                return
+
+
 class PiMicTrack(MediaStreamTrack):
     kind = "audio"
 
@@ -64,6 +104,7 @@ class PiMicTrack(MediaStreamTrack):
             layout="mono",
             rate=AUDIO_SAMPLE_RATE,
         )
+        self.noise_suppressor = _MicrophoneNoiseSuppressor()
         self.frames: deque[AudioFrame] = deque()
         self.pts = 0
 
@@ -76,9 +117,14 @@ class PiMicTrack(MediaStreamTrack):
                 AUDIO_SAMPLES_PER_FRAME,
                 False,
             )
-            frame = _microphone_frame(raw_data, self.pts)
+            input_frame = _microphone_frame(raw_data, self.pts)
             self.pts += AUDIO_SAMPLES_PER_FRAME
-            self.frames.extend(self.resampler.resample(frame))
+            for frame in self.resampler.resample(input_frame):
+                self.noise_suppressor.push(frame)
+            while self.noise_suppressor.frames.samples >= AUDIO_SAMPLES_PER_FRAME:
+                self.frames.append(
+                    self.noise_suppressor.frames.read(AUDIO_SAMPLES_PER_FRAME)
+                )
 
         return self.frames.popleft()
 

@@ -1,5 +1,6 @@
 let controlWS = null;
 let heartbeatInterval = null;
+let controlConnectTimeout = null;
 let serverClockOffset = null;
 const telemetryDiv = document.getElementById('telemetry');
 
@@ -8,17 +9,49 @@ const controlsPanel = document.getElementById('controlsPanel');
 const connectBtn = document.getElementById('connectBtn');
 const disconnectBtn = document.getElementById('disconnectBtn');
 
+if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+  document.getElementById('status').innerText =
+    'Status: Open this page using trusted HTTPS for video and microphone access.';
+  document.querySelector('.connect-card p').innerText =
+    'Open this page using trusted HTTPS to enable video and microphone access.';
+  connectBtn.disabled = true;
+}
+
 connectBtn.addEventListener('click', connectRobot);
 disconnectBtn.addEventListener('click', disconnectRobot);
 
 function connectRobot() {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    document.getElementById('status').innerText =
+      'Status: Trusted HTTPS is required for video and microphone access.';
+    return;
+  }
+
   telemetryDiv.innerText = 'Telemetry: Connecting...';
 
   const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   controlWS = new WebSocket(`${wsProtocol}//${window.location.host}/ws/control`);
+  const socket = controlWS;
   startWebRTC();
 
+  controlConnectTimeout = setTimeout(() => {
+    if (controlWS !== socket || socket.readyState !== WebSocket.CONNECTING) {
+      return;
+    }
+
+    socket.onclose = null;
+    socket.close();
+    controlWS = null;
+    stopWebRTC();
+    telemetryDiv.innerText = 'Telemetry: Connection timed out';
+    document.getElementById('status').innerText =
+      'Status: Control connection timed out. Check HTTPS and Tailscale reachability.';
+    controlConnectTimeout = null;
+  }, 10000);
+
   controlWS.onopen = () => {
+    clearTimeout(controlConnectTimeout);
+    controlConnectTimeout = null;
     console.log('[WS Control] Connected');
     serverClockOffset = null;
     controlWS.send(JSON.stringify({
@@ -59,9 +92,11 @@ function connectRobot() {
   };
 
   controlWS.onclose = (event) => {
+    clearTimeout(controlConnectTimeout);
+    controlConnectTimeout = null;
     if (event.code === 1006 || event.wasClean === false) {
       alert(
-        'Connection failed. Another client may already be controlling the robot.',
+        'Control connection failed. Check HTTPS and Tailscale reachability; another controller may also be connected.',
       );
     }
     disconnectRobot();
@@ -69,6 +104,8 @@ function connectRobot() {
 }
 
 function disconnectRobot() {
+  clearTimeout(controlConnectTimeout);
+  controlConnectTimeout = null;
   if (heartbeatInterval) {
     clearInterval(heartbeatInterval);
     heartbeatInterval = null;

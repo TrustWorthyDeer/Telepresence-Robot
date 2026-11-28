@@ -109,14 +109,27 @@ async function startWebRTC() {
 
     const videoOffer = await pcVideo.createOffer();
     await pcVideo.setLocalDescription(videoOffer);
-    const response = await fetch(
-      `${videoProtocol}//${window.location.hostname}:8889/cam/whep`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/sdp' },
-        body: pcVideo.localDescription.sdp,
-      },
-    );
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    let response;
+    try {
+      response = await fetch(
+        `${videoProtocol}//${window.location.hostname}:8889/cam/whep`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/sdp' },
+          body: pcVideo.localDescription.sdp,
+          signal: controller.signal,
+        },
+      );
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        throw new Error('Video signaling timed out on port 8889.');
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
     if (!response.ok) {
       throw new Error(`Video signaling failed: ${response.status}`);
     }
@@ -126,7 +139,7 @@ async function startWebRTC() {
     });
   } catch (error) {
     console.error('Video streaming error:', error);
-    statusDiv.innerText = 'Status: Video unavailable';
+    statusDiv.innerText = `Status: Video unavailable (${error.message})`;
   }
 
   try {
@@ -167,7 +180,7 @@ function setPushToTalk(enabled) {
   const button = document.getElementById('talkBtn');
   button.classList.toggle('active', enabled);
   button.setAttribute('aria-pressed', String(enabled));
-  button.innerText = enabled ? 'Transmitting...' : 'Hold to Talk';
+  button.innerText = enabled ? 'Transmitting' : 'Hold to Talk';
 }
 
 const talkButton = document.getElementById('talkBtn');
