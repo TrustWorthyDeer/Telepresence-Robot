@@ -1,0 +1,3 @@
+export TELEPRESENCE_TLS_CERT="$HOME/telepresence.pem"
+export TELEPRESENCE_TLS_KEY="$HOME/telepresence-key.pem"
+python app.py

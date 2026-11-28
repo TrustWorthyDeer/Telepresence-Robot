@@ -18,11 +18,16 @@ class SoftwareMotorDriverTests(unittest.TestCase):
         self.assertEqual(
             pwm_device.call_args_list,
             [
-                call(pin, frequency=MOTOR_PWM_FREQUENCY, pin_factory=factory)
-                for pin in (5, 6, 16, 26)
+                call(
+                    pin,
+                    initial_value=0,
+                    frequency=MOTOR_PWM_FREQUENCY,
+                    pin_factory=factory,
+                )
+                for pin in (5, 6, 22, 26)
             ],
         )
-        self.assertTrue(set((5, 6, 16, 26)).isdisjoint(MOTOR_PWM_CONFLICT_PINS))
+        self.assertTrue(set((5, 6, 22, 26)).isdisjoint(MOTOR_PWM_CONFLICT_PINS))
 
         driver.close()
         factory.close.assert_called_once()

@@ -9,14 +9,13 @@ WATCHDOG_INTERVAL = 0.1   # Watchdog loop check frequency in seconds (100ms)
 PWM_MIN = 70
 PWM_MAX = 255
 
-# H-Bridge pin assignment (BCM). Software PWM pins avoid I2S and its PWM peers.
+# H-Bridge pin assignment (BCM). GPIO16 is claimed by the audio overlay.
 D0 = 5
 D1 = 6
-D2 = 16
+D2 = 22
 D3 = 26
 
-# Keep disabled until the motor driver is rewired to D0-D3 and tested safely.
-MOTOR_CONTROL_ENABLED = False
+MOTOR_CONTROL_ENABLED = True
 
 # I2S audio capture and WebRTC frame settings.
 AUDIO_SAMPLE_RATE = 48000

@@ -62,6 +62,7 @@ class DirectPiMotorDriver:
     def _create_pwm_device(self, pin):
         device = PWMOutputDevice(
             pin,
+            initial_value=0,
             frequency=MOTOR_PWM_FREQUENCY,
             pin_factory=self.pin_factory,
         )
