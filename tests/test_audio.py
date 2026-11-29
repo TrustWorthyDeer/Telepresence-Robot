@@ -73,18 +73,20 @@ class AudioBridgeTests(unittest.IsolatedAsyncioTestCase):
         with patch("audio.audio._MicrophoneNoiseSuppressor") as suppressor_factory:
             track = PiMicTrack(stream)
             self.addCleanup(track.stop)
-            self.assertTrue(track.noise_suppression_enabled)
+            self.assertFalse(track.noise_suppression_enabled)
             suppressor = suppressor_factory.return_value
             suppressor.frames.samples = 0
 
+            track.set_noise_suppression_enabled(True)
+            self.assertTrue(track.noise_suppression_enabled)
             track.set_noise_suppression_enabled(False)
             self.assertFalse(track.noise_suppression_enabled)
             frame = await track.recv()
             self.assertEqual(frame.samples, AUDIO_SAMPLES_PER_FRAME)
             suppressor.push.assert_called_once()
 
-            track.set_noise_suppression_enabled(True)
-            self.assertTrue(track.noise_suppression_enabled)
+            track.set_noise_suppression_enabled(False)
+            self.assertFalse(track.noise_suppression_enabled)
             self.assertEqual(suppressor_factory.call_count, 1)
 
     async def test_microphone_noise_suppression_can_be_reenabled_midstream(self):
